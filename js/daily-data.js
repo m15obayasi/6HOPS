@@ -43,7 +43,8 @@
 
     // BEGIN GENERATED DAILY OVERRIDES
     const dateOverrides = {
-        "2026-09-26": 23
+        "2026-09-26": 23,
+        "2026-10-16": 13
     };
     // END GENERATED DAILY OVERRIDES
 

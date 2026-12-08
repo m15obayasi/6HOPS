@@ -36,10 +36,15 @@ jobs:
         id: recording
         working-directory: video
         env:
-          INPUT_DATE: ${{ inputs.date || (github.event_name == 'pull_request' && '2026-10-02') || '' }}
+          INPUT_DATE: ${{ inputs.date || '' }}
         run: |
           DATE="$INPUT_DATE"
-          if [ -z "$DATE" ]; then DATE=$(date +%F); fi
+          if [ -z "$DATE" ]; then
+            # Pick a prepared Daily that is still in the app's recent-date window.
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then DATE=$(date -v-1d +%F)
+            else DATE=$(date +%F)
+            fi
+          fi
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
           node create_daily_videos.js --source ios --date "$DATE" --skip-upload
       - name: Verify both media files, real-app evidence and audio

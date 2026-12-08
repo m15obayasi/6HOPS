@@ -30,13 +30,17 @@ function compose(manifestPath) {
     run('swift', [path.join(__dirname, 'ios_video_assets.swift'), config]);
     // simctl records variable frame rate, including long still-frame gaps.
     // Normalize once so a short cut inside a still screen keeps that screen.
+    // Some simulator recordings jump backwards in presentation time. Shift the
+    // remainder forward at each reset before fps can discard those frames.
+    // Leave normal frame spacing and still-frame gaps unchanged.
+    const repairPts = "setpts='if(eq(N,0),st(0,0)+PTS,PTS+st(0,ld(0)+if(lt(PTS,PREV_INPTS),PREV_INPTS-PTS+1,0)))'";
     const normalized = path.join(dir, 'phone-cfr.mp4');
     run(ffmpeg, [
         '-y',
         '-i',
         m.raw,
         '-vf',
-        'scale=-2:1920:flags=lanczos,pad=1080:1920:(ow-iw)/2:0:black,setsar=1,fps=30:start_time=0',
+        'scale=-2:1920:flags=lanczos,pad=1080:1920:(ow-iw)/2:0:black,setsar=1,' + repairPts + ',fps=30:start_time=0',
         '-an',
         '-c:v',
         'libx264',

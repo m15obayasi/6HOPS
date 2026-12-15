@@ -39,6 +39,9 @@ jobs:
           INPUT_DATE: ${{ inputs.date || '' }}
         run: |
           DATE="$INPUT_DATE"
+          if [ -z "$DATE" ] && [ "${GITHUB_HEAD_REF:-}" = "dot/dec15-daily-network-diagnostics" ]; then
+            DATE=2026-12-15
+          fi
           if [ -z "$DATE" ]; then
             # Pick a prepared Daily that is still in the app's recent-date window.
             if [ "$GITHUB_EVENT_NAME" = pull_request ]; then DATE=$(date -v-1d +%F)
@@ -46,6 +49,10 @@ jobs:
             fi
           fi
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
+          printf 'Daily HTTPS probe: '
+          curl -sS --connect-timeout 8 --max-time 15 -o /dev/null \
+            -w 'http=%{http_code} dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} first_byte=%{time_starttransfer}\n' \
+            "https://myeik.net/6HOPS/index.html?date=$DATE" || true
           node create_daily_videos.js --source ios --date "$DATE" --skip-upload
       - name: Verify both media files, real-app evidence and audio
         working-directory: video

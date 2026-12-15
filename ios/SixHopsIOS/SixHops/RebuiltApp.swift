@@ -144,6 +144,9 @@ struct HomeView: View {
 
 @MainActor final class BrowserModel: ObservableObject {
     @Published var failed = false
+#if DEBUG && targetEnvironment(simulator)
+    @Published var diagnosticPhase = "not started"
+#endif
     @Published var loading = true
     @Published var share: String?
     @Published var state: LiveGameState?
@@ -156,6 +159,9 @@ struct HomeView: View {
     func load(_ url: URL) {
         loading = true
         failed = false
+#if DEBUG && targetEnvironment(simulator)
+        diagnosticPhase = "compiling content rules"
+#endif
         // Install the rules before loading any remote content. Fail closed if compilation fails.
         let rules = #"[{"trigger":{"url-filter":"^https?://([^/]+\\.)?google\\-analytics\\.com/"},"action":{"type":"block"}},{"trigger":{"url-filter":"^https?://([^/]+\\.)?googletagmanager\\.com/"},"action":{"type":"block"}},{"trigger":{"url-filter":"^https?://([^/]+\\.)?doubleclick\\.net/"},"action":{"type":"block"}},{"trigger":{"url-filter":"^https?://([^/]+\\.)?googlesyndication\\.com/"},"action":{"type":"block"}},{"trigger":{"url-filter":"^https?://([^/]+\\.)?googleadservices\\.com/"},"action":{"type":"block"}}]"#
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "SixHopsPrivacy-v1", encodedContentRuleList: rules) { [weak self] ruleList, error in
@@ -164,9 +170,16 @@ struct HomeView: View {
                 guard error == nil, let ruleList else {
                     self.loading = false
                     self.failed = true
+#if DEBUG && targetEnvironment(simulator)
+                    let failure = error as NSError?
+                    self.diagnosticPhase = "content rules failed: \(failure?.domain ?? "missing rule list") \(failure?.code ?? 0)"
+#endif
                     return
                 }
                 self.webView.configuration.userContentController.add(ruleList)
+#if DEBUG && targetEnvironment(simulator)
+                self.diagnosticPhase = "requesting \(url.host ?? "")\(url.path)"
+#endif
                 self.webView.load(URLRequest(url: url))
             }
         }
@@ -191,6 +204,14 @@ struct GameView: View {
                         Button(game.language.text(15)) { browser.load(game.language.url(mode: game.mode)) }
                     }.background(Color(uiColor: .systemBackground))
                 }
+#if DEBUG && targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("-video-date") {
+                    Text("6HOPS navigation: " + browser.diagnosticPhase)
+                        .font(.caption2)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .allowsHitTesting(false)
+                }
+#endif
             }.safeAreaInset(edge: .top, spacing: 0) {
                 if let state = browser.state, state.started {
                     VStack(alignment: .leading, spacing: 10) {
@@ -324,11 +345,33 @@ struct GameWebView: UIViewRepresentable {
         let parent: GameWebView
         var resultID = UUID().uuidString
         init(_ parent: GameWebView) { self.parent = parent }
-        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { parent.browser.loading = true; parent.browser.failed = false; resultID = UUID().uuidString }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { parent.browser.loading = false }
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            parent.browser.loading = true; parent.browser.failed = false; resultID = UUID().uuidString
+#if DEBUG && targetEnvironment(simulator)
+            parent.browser.diagnosticPhase = "provisional navigation"
+#endif
+        }
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+#if DEBUG && targetEnvironment(simulator)
+            parent.browser.diagnosticPhase = "main document committed"
+#endif
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            parent.browser.loading = false
+#if DEBUG && targetEnvironment(simulator)
+            parent.browser.diagnosticPhase = "main document finished"
+#endif
+        }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error) }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error) }
-        func fail(_ error: Error) { guard (error as NSError).code != NSURLErrorCancelled else { return }; parent.browser.loading = false; parent.browser.failed = true }
+        func fail(_ error: Error) {
+            let failure = error as NSError
+            guard failure.code != NSURLErrorCancelled else { return }
+            parent.browser.loading = false; parent.browser.failed = true
+#if DEBUG && targetEnvironment(simulator)
+            parent.browser.diagnosticPhase = "navigation failed: \(failure.domain) \(failure.code)"
+#endif
+        }
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
             if url.scheme == "https", url.host == "myeik.net", url.path.hasPrefix("/6HOPS/") { decisionHandler(.allow) }

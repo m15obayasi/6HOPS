@@ -41,7 +41,7 @@ jobs:
           DATE="$INPUT_DATE"
           if [ -z "$DATE" ]; then
             # Pick a prepared Daily that is still in the app's recent-date window.
-            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then DATE=$(date -v-1d +%F)
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then DATE=2026-12-26
             else DATE=$(date +%F)
             fi
           fi
